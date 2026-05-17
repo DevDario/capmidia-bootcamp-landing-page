@@ -1,128 +1,228 @@
-const form = document.getElementById("form")
-const video = document.getElementById("hero-video")
-const playBtn = document.getElementById("play-btn")
+const App = {
+  elements: {},
 
+  init() {
+    this.cacheElements();
+    this.initHeader();
+    this.initSmoothScroll();
+    this.initMobileMenu();
+    this.initSlider();
+    this.initCounters();
+    this.initReveal();
+    this.initVideo();
+    this.initForm();
+  },
 
-document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
-  anchor.addEventListener("click", function (e) {
-    e.preventDefault();
+  cacheElements() {
+    this.elements = {
+      header: document.getElementById('header'),
+      hamburger: document.getElementById('hamburger'),
+      navLinks: document.getElementById('navLinks'),
+      sliderTrack: document.getElementById('sliderTrack'),
+      sliderDots: document.getElementById('sliderDots'),
+      form: document.getElementById('form'),
+      heroVideo: document.getElementById('heroVideo'),
+      videoOverlay: document.getElementById('videoOverlay'),
+      playBtn: document.getElementById('playBtn'),
+    };
+  },
 
-    const targetId = this.getAttribute("href");
-    const targetElement = document.querySelector(targetId);
+  initHeader() {
+    let ticking = false;
+    const onScroll = () => {
+      if (!ticking) {
+        requestAnimationFrame(() => {
+          this.elements.header.classList.toggle('scrolled', window.scrollY > 60);
+          ticking = false;
+        });
+        ticking = true;
+      }
+    };
 
-    if (targetElement) {
-      window.scrollTo({
-        top: targetElement.offsetTop - 80,
-        behavior: "smooth",
+    window.addEventListener('scroll', onScroll, { passive: true });
+  },
+
+  initSmoothScroll() {
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', e => {
+        e.preventDefault();
+        const target = document.querySelector(anchor.getAttribute('href'));
+        if (!target) return;
+        this.elements.navLinks.classList.remove('open');
+        this.elements.hamburger.classList.remove('active');
+        window.scrollTo({
+          top: target.offsetTop - 80,
+          behavior: 'smooth',
+        });
       });
-    }
-  });
-});
+    });
+  },
 
-window.addEventListener("scroll", function () {
-  const header = document.querySelector(".header");
-  if (window.scrollY > 50) {
-    header.classList.add("scrolled");
-  } else {
-    header.classList.remove("scrolled");
-  }
-});
+  initMobileMenu() {
+    const { hamburger, navLinks } = this.elements;
+    hamburger.addEventListener('click', () => {
+      hamburger.classList.toggle('active');
+      navLinks.classList.toggle('open');
+    });
 
-function setupSlider(sliderId) {
+    document.addEventListener('click', e => {
+      if (!navLinks.contains(e.target) && !hamburger.contains(e.target)) {
+        navLinks.classList.remove('open');
+        hamburger.classList.remove('active');
+      }
+    });
+  },
 
-  const container = document.getElementById(sliderId);
-  if (!container) return;
+  initSlider() {
+    const track = this.elements.sliderTrack;
+    if (!track) return;
 
-  const wrapper = container.querySelector(".slider-wrapper");
-  const leftArrow = container.querySelector(".left-arrow");
-  const rightArrow = container.querySelector(".right-arrow");
-  const items = container.querySelectorAll(".slider-item");
-  let currentIndex = 0;
+    const items = track.querySelectorAll('.slider__item');
+    const dotsContainer = this.elements.sliderDots;
+    const prevBtn = document.querySelector('.slider__btn--prev');
+    const nextBtn = document.querySelector('.slider__btn--next');
+    let current = 0;
+    let autoplay;
 
-  const updateSlider = () => {
-    wrapper.style.transform = `translateX(-${currentIndex * 100}%)`;
-  };
+    const goTo = index => {
+      current = ((index % items.length) + items.length) % items.length;
+      track.style.transform = `translateX(-${current * 100}%)`;
+      track.style.transition = 'transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)';
+      dotsContainer.querySelectorAll('.slider__dot').forEach((dot, i) => {
+        dot.classList.toggle('active', i === current);
+      });
+    };
 
-  leftArrow.addEventListener("click", () => {
-    currentIndex = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
-    updateSlider();
-  });
+    items.forEach((_, i) => {
+      const dot = document.createElement('button');
+      dot.className = `slider__dot${i === 0 ? ' active' : ''}`;
+      dot.setAttribute('aria-label', `Ir para imagem ${i + 1}`);
+      dot.addEventListener('click', () => goTo(i));
+      dotsContainer.appendChild(dot);
+    });
 
-  rightArrow.addEventListener("click", () => {
-    currentIndex = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
-    updateSlider();
-  });
-}
+    prevBtn.addEventListener('click', () => goTo(current - 1));
+    nextBtn.addEventListener('click', () => goTo(current + 1));
 
-setupSlider("work-slider");
+    const startAutoplay = () => {
+      autoplay = setInterval(() => goTo(current + 1), 4000);
+    };
 
-const observerOptions = {
-  threshold: 0.1,
-  rootMargin: "0px 0px -100px 0px",
-};
+    const stopAutoplay = () => clearInterval(autoplay);
 
-const observer = new IntersectionObserver(function (entries) {
-  entries.forEach((entry) => {
-    if (entry.isIntersecting) {
-      entry.target.style.opacity = "1";
-      entry.target.style.transform = "translateY(0)";
-    }
-  });
-}, observerOptions);
+    startAutoplay();
+    track.addEventListener('mouseenter', stopAutoplay);
+    track.addEventListener('mouseleave', startAutoplay);
 
-document.querySelectorAll(".animate-on-scroll").forEach((el) => {
-  observer.observe(el);
-});
+    goTo(0);
+  },
 
+  initCounters() {
+    const counters = document.querySelectorAll('.stat__number');
+    if (!counters.length) return;
 
-async function handleSubmit(event) {
-  event.preventDefault();
+    const observer = new IntersectionObserver((entries, obs) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        const target = parseInt(el.dataset.target, 10);
+        let current = 0;
+        const step = Math.max(1, Math.floor(target / 40));
+        const update = () => {
+          current += step;
+          if (current >= target) {
+            el.textContent = target;
+            return;
+          }
+          el.textContent = current;
+          requestAnimationFrame(update);
+        };
+        update();
+        obs.unobserve(el);
+      });
+    }, { threshold: 0.5 });
 
-  const form = event.target;
-  const whatsappLink = 'https://chat.whatsapp.com/BDokgPqm1GdLGYBL4SFbPC?mode=ems_wa_t';
+    counters.forEach(c => observer.observe(c));
+  },
 
-  const formData = new FormData(form);
-  const formspreeUrl = form.getAttribute('data-formspree');
+  initReveal() {
+    const els = document.querySelectorAll('[data-reveal]');
+    if (!els.length) return;
 
-  try {
-    const response = await fetch(formspreeUrl, {
-      method: 'POST',
-      body: formData,
-      headers: {
-        'Accept': 'application/json'
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const delay = parseInt(entry.target.dataset.delay, 10) || 0;
+        setTimeout(() => entry.target.classList.add('revealed'), delay);
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.1, rootMargin: '0px 0px -60px 0px' });
+
+    els.forEach(el => observer.observe(el));
+  },
+
+  initVideo() {
+    const { heroVideo, videoOverlay, playBtn } = this.elements;
+    if (!heroVideo || !videoOverlay) return;
+
+    const play = () => {
+      heroVideo.play().catch(() => {});
+      videoOverlay.classList.add('hidden');
+    };
+
+    const pause = () => {
+      heroVideo.pause();
+      videoOverlay.classList.remove('hidden');
+    };
+
+    videoOverlay.addEventListener('click', play);
+    playBtn.addEventListener('click', play);
+
+    heroVideo.addEventListener('click', () => {
+      if (heroVideo.paused) {
+        play();
+      } else {
+        pause();
       }
     });
 
-    if (response.ok) {
-      console.log('Data sent to Formspree.');
-      window.location.href = whatsappLink;
-    } else {
-      console.error('Error sending data to Formspree.');
-      alert('Houve um erro na submissão. Por favor, tente novamente.');
-    }
-  } catch (error) {
-    console.error('Network error:', error);
-    alert('Houve um problema de conexão. Por favor, verifique sua internet e tente novamente.');
-  }
-}
+    heroVideo.addEventListener('ended', () => {
+      videoOverlay.classList.remove('hidden');
+    });
+  },
 
+  initForm() {
+    const form = this.elements.form;
+    if (!form) return;
 
-function controllVideo(state) {
-  if (state === "pause") {
-    video.pause();
-    playBtn.style.display = "inline";
-  } else if (state === "play") {
-    video.play();
-    playBtn.style.display = "none";
-  }
-}
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = form.querySelector('.btn--primary');
+      btn.classList.add('btn--loading');
 
-playBtn.addEventListener("click", () => controllVideo("play"));
-video.addEventListener("click", () => {
-  if (playBtn.style.display === "none") {
-    controllVideo("pause")
-  }
-})
+      const whatsappLink = 'https://chat.whatsapp.com/BDokgPqm1GdLGYBL4SFbPC?mode=ems_wa_t';
+      const formData = new FormData(form);
+      const formspreeUrl = form.getAttribute('data-formspree');
 
+      try {
+        const res = await fetch(formspreeUrl, {
+          method: 'POST',
+          body: formData,
+          headers: { Accept: 'application/json' },
+        });
 
-form.addEventListener('submit', handleSubmit);
+        if (res.ok) {
+          window.location.href = whatsappLink;
+        } else {
+          alert('Erro na submissão. Tenta novamente.');
+        }
+      } catch {
+        alert('Problema de conexão. Verifica a internet e tenta novamente.');
+      } finally {
+        btn.classList.remove('btn--loading');
+      }
+    });
+  },
+};
+
+document.addEventListener('DOMContentLoaded', () => App.init());
